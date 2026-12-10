@@ -1,0 +1,105 @@
+{
+  "identifier": "deploy-and-signal",
+  "title": "Deploy and signal Autopilot",
+  "icon": "Deployment",
+  "description": "Deploy a service with its GitHub Actions deploy.yml workflow, then tell LaunchDarkly Release Autopilot the commit is live so the guarded rollout can start. Runs automatically when an Autopilot PR merges, or on demand.",
+  "category": "Release Autopilot",
+  "nodes": [
+    {
+      "identifier": "trigger_manual",
+      "title": "Deploy a commit",
+      "config": {
+        "type": "SELF_SERVE_TRIGGER",
+        "actionCardButtonText": "Deploy",
+        "contexts": [ { "on": "ENTITY", "userInput": "service" } ],
+        "userInputs": {
+          "properties": {
+            "service": { "type": "string", "format": "entity", "blueprint": "service", "title": "Service" },
+            "environment": { "type": "string", "title": "LaunchDarkly environment key", "default": "production" },
+            "sha": { "type": "string", "title": "Merge commit SHA", "description": "The PR merge commit to deploy and signal" }
+          },
+          "required": ["service", "environment", "sha"],
+          "order": ["service", "sha", "environment"]
+        }
+      }
+    },
+    {
+      "identifier": "trigger_merged",
+      "title": "Autopilot PR merged",
+      "config": {
+        "type": "EVENT_TRIGGER",
+        "event": { "type": "ENTITY_UPDATED", "blueprintIdentifier": "autopilotPlan" },
+        "condition": {
+          "type": "JQ",
+          "expressions": [
+            ".diff.before.properties.merged != true",
+            ".diff.after.properties.merged == true",
+            ".diff.after.properties.mergeSha != null"
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "identifier": "get_service",
+      "title": "Look up service",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "https://api.port.io/v1/blueprints/service/entities/{{ (.outputs.trigger.service | if type == \"object\" then .identifier else . end) // .outputs.trigger.diff.after.relations.service }}",
+        "method": "GET",
+        "synchronized": true
+      }
+    },
+    {
+      "identifier": "deploy",
+      "title": "Run deploy.yml",
+      "config": {
+        "type": "INTEGRATION_ACTION",
+        "installationId": "__GITHUB_INTEGRATION_ID__",
+        "integrationProvider": "github-ocean",
+        "integrationInvocationType": "dispatch_workflow",
+        "integrationActionExecutionProperties": {
+          "org": "{{ .outputs.get_service.response.data.entity.properties.repo | split(\"/\") | .[0] }}",
+          "repo": "{{ .outputs.get_service.response.data.entity.properties.repo | split(\"/\") | .[1] }}",
+          "workflow": "deploy.yml",
+          "workflowInputs": {
+            "environment": "{{ .outputs.trigger.environment // \"production\" }}",
+            "sha": "{{ .outputs.trigger.sha // .outputs.trigger.diff.after.properties.mergeSha }}"
+          },
+          "reportWorkflowStatus": true
+        }
+      }
+    },
+    {
+      "identifier": "signal",
+      "title": "Signal deploy to LaunchDarkly",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "{{ .secrets.BRIDGE_URL }}/actions/signal-deploy",
+        "method": "POST",
+        "synchronized": true,
+        "headers": { "Content-Type": "application/json", "Authorization": "Bearer {{ .secrets.BRIDGE_TOKEN }}" },
+        "body": {
+          "repo": "{{ .outputs.get_service.response.data.entity.properties.repo }}",
+          "environment": "{{ .outputs.trigger.environment // \"production\" }}",
+          "sha": "{{ .outputs.trigger.sha // .outputs.trigger.diff.after.properties.mergeSha }}"
+        }
+      }
+    },
+    {
+      "identifier": "summary",
+      "title": "Summary",
+      "config": {
+        "type": "SUMMARY",
+        "summary": "## Deployed and signaled\n\n**{{ .outputs.get_service.response.data.entity.properties.repo }}** at `{{ .outputs.trigger.sha // .outputs.trigger.diff.after.properties.mergeSha }}` deployed to **{{ .outputs.trigger.environment // \"production\" }}**. LaunchDarkly answered: `{{ .outputs.signal.response.data.outcome }}`."
+      }
+    }
+  ],
+  "connections": [
+    { "sourceIdentifier": "trigger_manual", "targetIdentifier": "get_service" },
+    { "sourceIdentifier": "trigger_merged", "targetIdentifier": "get_service" },
+    { "sourceIdentifier": "get_service", "targetIdentifier": "deploy" },
+    { "sourceIdentifier": "deploy", "targetIdentifier": "signal" },
+    { "sourceIdentifier": "signal", "targetIdentifier": "summary" }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "identifier": "ldRelease",
+  "title": "LaunchDarkly Release",
+  "icon": "LaunchDarkly",
+  "description": "A guarded release of an Autopilot flag in one environment",
+  "schema": {
+    "properties": {
+      "flagKey": {
+        "type": "string",
+        "title": "Flag key"
+      },
+      "environment": {
+        "type": "string",
+        "title": "Environment"
+      },
+      "releaseId": {
+        "type": "string",
+        "title": "Release ID"
+      },
+      "status": {
+        "type": "string",
+        "title": "Status",
+        "enum": [
+          "pending",
+          "in_progress",
+          "waiting",
+          "completed",
+          "reverted"
+        ],
+        "enumColors": {
+          "pending": "lightGray",
+          "in_progress": "blue",
+          "waiting": "yellow",
+          "completed": "green",
+          "reverted": "red"
+        }
+      },
+      "statusReason": {
+        "type": "string",
+        "title": "Status reason"
+      },
+      "currentPhase": {
+        "type": "string",
+        "title": "Current phase"
+      },
+      "rollout": {
+        "type": "string",
+        "title": "Rollout",
+        "description": "Current step and audience share, e.g. step 2 of 3 \u00b7 25%"
+      },
+      "guardrails": {
+        "type": "string",
+        "title": "Guardrails",
+        "description": "Each guardrail metric and its status in the current phase"
+      },
+      "regressedMetrics": {
+        "type": "string",
+        "title": "Regressed metrics"
+      },
+      "ldUrl": {
+        "type": "string",
+        "title": "Open in LaunchDarkly",
+        "format": "url"
+      },
+      "updatedAt": {
+        "type": "string",
+        "title": "Updated",
+        "format": "date-time"
+      }
+    },
+    "required": []
+  },
+  "mirrorProperties": {},
+  "calculationProperties": {},
+  "relations": {
+    "plan": {
+      "title": "Autopilot plan",
+      "target": "autopilotPlan",
+      "required": false,
+      "many": false
+    },
+    "service": {
+      "title": "Service",
+      "target": "service",
+      "required": false,
+      "many": false
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "identifier": "merge-autopilot-pr",
+  "title": "Merge Autopilot PR",
+  "icon": "Github",
+  "description": "Merge a pull request once Release Autopilot has applied its plan (or decided no flag is needed) and every LaunchDarkly check passed. Merging deploys the service, and Port signals LaunchDarkly to start the release.",
+  "category": "Release Autopilot",
+  "nodes": [
+    {
+      "identifier": "trigger",
+      "title": "Merge PR",
+      "config": {
+        "type": "SELF_SERVE_TRIGGER",
+        "actionCardButtonText": "Merge",
+        "contexts": [ { "on": "ENTITY", "userInput": "plan" } ],
+        "userInputs": {
+          "properties": {
+            "plan": { "type": "string", "format": "entity", "blueprint": "autopilotPlan", "title": "Autopilot plan" }
+          },
+          "required": ["plan"]
+        }
+      }
+    },
+    {
+      "identifier": "get_plan",
+      "title": "Look up plan",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "https://api.port.io/v1/blueprints/autopilotPlan/entities/{{ .outputs.trigger.plan | if type == \"object\" then .identifier else . end }}",
+        "method": "GET",
+        "synchronized": true
+      }
+    },
+    {
+      "identifier": "merge",
+      "title": "Merge on GitHub",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "{{ .secrets.BRIDGE_URL }}/actions/merge-pr",
+        "method": "POST",
+        "synchronized": true,
+        "headers": { "Content-Type": "application/json", "Authorization": "Bearer {{ .secrets.BRIDGE_TOKEN }}" },
+        "body": {
+          "repo": "{{ .outputs.get_plan.response.data.entity.properties.repo }}",
+          "prNumber": "{{ .outputs.get_plan.response.data.entity.properties.prNumber }}"
+        }
+      }
+    },
+    {
+      "identifier": "summary",
+      "title": "Summary",
+      "config": {
+        "type": "SUMMARY",
+        "summary": "Merged {{ .outputs.get_plan.response.data.entity.properties.prUrl }} at `{{ .outputs.merge.response.data.sha }}`. The deploy and LaunchDarkly release start next."
+      }
+    }
+  ],
+  "connections": [
+    { "sourceIdentifier": "trigger", "targetIdentifier": "get_plan" },
+    { "sourceIdentifier": "get_plan", "targetIdentifier": "merge" },
+    { "sourceIdentifier": "merge", "targetIdentifier": "summary" }
+  ]
+}

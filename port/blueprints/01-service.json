@@ -1,0 +1,18 @@
+{
+  "identifier": "service",
+  "title": "Service",
+  "icon": "Service",
+  "schema": {
+    "properties": {
+      "repo": { "type": "string", "title": "Repository", "description": "GitHub repo, owner/name" },
+      "tier": { "type": "string", "title": "Tier", "enum": ["tier1", "tier2", "tier3"], "enumColors": { "tier1": "red", "tier2": "orange", "tier3": "green" } },
+      "approverEmail": { "type": "string", "title": "Release approver", "format": "user" },
+      "autonomy": { "type": "string", "title": "Release autonomy", "enum": ["auto", "approval"], "default": "auto", "enumColors": { "auto": "green", "approval": "orange" } },
+      "slackChannel": { "type": "string", "title": "Slack channel" }
+    },
+    "required": ["repo"]
+  },
+  "mirrorProperties": {},
+  "calculationProperties": {},
+  "relations": {}
+}

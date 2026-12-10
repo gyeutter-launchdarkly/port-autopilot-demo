@@ -1,0 +1,14 @@
+{
+  "name": "checkout-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Demo service for the Port x Release Autopilot software factory demo",
+  "scripts": {
+    "start": "node src/server.js",
+    "traffic": "node src/traffic.js"
+  },
+  "dependencies": {
+    "@launchdarkly/node-server-sdk": "9.7.1"
+  }
+}

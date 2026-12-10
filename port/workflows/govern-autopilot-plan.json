@@ -1,0 +1,137 @@
+{
+  "identifier": "govern-autopilot-plan",
+  "title": "Govern Autopilot plan",
+  "icon": "LaunchDarkly",
+  "description": "When Release Autopilot proposes a flag and release plan on a PR, approve it automatically for low-tier services or route it to the service's release approver.",
+  "category": "Release Autopilot",
+  "nodes": [
+    {
+      "identifier": "trigger",
+      "title": "Autopilot plan proposed",
+      "config": {
+        "type": "EVENT_TRIGGER",
+        "event": { "type": "ANY_ENTITY_CHANGE", "blueprintIdentifier": "autopilotPlan" },
+        "condition": {
+          "type": "JQ",
+          "expressions": [
+            ".diff.after != null",
+            ".diff.after.properties.status == \"proposed\"",
+            ".diff.before.properties.status != \"proposed\""
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "identifier": "get_service",
+      "title": "Look up service",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "https://api.port.io/v1/blueprints/service/entities/{{ .outputs.trigger.diff.after.relations.service }}",
+        "method": "GET",
+        "synchronized": true
+      }
+    },
+    {
+      "identifier": "route",
+      "title": "Needs a human?",
+      "config": {
+        "type": "CONDITION",
+        "outlets": [
+          {
+            "identifier": "auto",
+            "title": "Auto-approve",
+            "expression": ".outputs.get_service.response.data.entity.properties as $s | ($s.tier == \"tier3\") or ($s.autonomy == \"auto\" and $s.tier != \"tier1\")",
+            "workflowStatusLabel": { "text": "Auto-approved by tier policy", "variant": "success" }
+          }
+        ]
+      }
+    },
+    {
+      "identifier": "auto_approve",
+      "title": "Approve on PR (policy)",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "{{ .secrets.BRIDGE_URL }}/actions/approve",
+        "method": "POST",
+        "synchronized": true,
+        "headers": { "Content-Type": "application/json", "Authorization": "Bearer {{ .secrets.BRIDGE_TOKEN }}" },
+        "body": {
+          "repo": "{{ .outputs.trigger.diff.after.properties.repo }}",
+          "prNumber": "{{ .outputs.trigger.diff.after.properties.prNumber }}",
+          "command": "approve",
+          "approver": "Port policy ({{ .outputs.get_service.response.data.entity.properties.tier }})"
+        }
+      }
+    },
+    {
+      "identifier": "ask_approver",
+      "title": "Ask release approver",
+      "config": {
+        "type": "INPUT",
+        "description": "Release Autopilot wants to ship PR #{{ .outputs.trigger.diff.after.properties.prNumber }} in {{ .outputs.trigger.diff.after.properties.repo }} behind flag `{{ .outputs.trigger.diff.after.properties.flagKey }}`. Service tier: {{ .outputs.get_service.response.data.entity.properties.tier }}.\n\n**Autopilot rationale:** {{ .outputs.trigger.diff.after.properties.rationale }}\n\nPR: {{ .outputs.trigger.diff.after.properties.prUrl }}",
+        "userInputs": {
+          "properties": {
+            "note": { "type": "string", "title": "Note", "description": "Optional. Added to the PR comment." }
+          },
+          "buttons": [
+            { "identifier": "approve", "label": "Approve release", "variant": "PRIMARY" },
+            { "identifier": "reject", "label": "Reject", "variant": "DANGER" }
+          ]
+        },
+        "outlets": [
+          { "evaluationMethod": "button", "identifier": "approve", "title": "Approve", "numOfResponders": 1, "workflowStatusLabel": { "text": "Approved by owner", "variant": "success" } },
+          { "evaluationMethod": "button", "identifier": "reject", "title": "Reject", "numOfResponders": 1, "workflowStatusLabel": { "text": "Rejected by owner", "variant": "alert" } }
+        ],
+        "responders": {
+          "users": ["{{ .outputs.get_service.response.data.entity.properties.approverEmail }}"]
+        },
+        "notifications": [ { "target": "slack" } ]
+      }
+    },
+    {
+      "identifier": "human_approve",
+      "title": "Approve on PR",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "{{ .secrets.BRIDGE_URL }}/actions/approve",
+        "method": "POST",
+        "synchronized": true,
+        "headers": { "Content-Type": "application/json", "Authorization": "Bearer {{ .secrets.BRIDGE_TOKEN }}" },
+        "body": {
+          "repo": "{{ .outputs.trigger.diff.after.properties.repo }}",
+          "prNumber": "{{ .outputs.trigger.diff.after.properties.prNumber }}",
+          "command": "approve",
+          "approver": "{{ .outputs.ask_approver.responses[0].submitterInfo.submittedBy }}",
+          "note": "{{ .outputs.ask_approver.responses[0].inputs.note // \"\" }}"
+        }
+      }
+    },
+    {
+      "identifier": "human_reject",
+      "title": "Reject on PR",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "{{ .secrets.BRIDGE_URL }}/actions/approve",
+        "method": "POST",
+        "synchronized": true,
+        "headers": { "Content-Type": "application/json", "Authorization": "Bearer {{ .secrets.BRIDGE_TOKEN }}" },
+        "body": {
+          "repo": "{{ .outputs.trigger.diff.after.properties.repo }}",
+          "prNumber": "{{ .outputs.trigger.diff.after.properties.prNumber }}",
+          "command": "reject",
+          "approver": "{{ .outputs.ask_approver.responses[0].submitterInfo.submittedBy }}",
+          "note": "{{ .outputs.ask_approver.responses[0].inputs.note // \"\" }}"
+        }
+      }
+    }
+  ],
+  "connections": [
+    { "sourceIdentifier": "trigger", "targetIdentifier": "get_service" },
+    { "sourceIdentifier": "get_service", "targetIdentifier": "route" },
+    { "sourceIdentifier": "route", "targetIdentifier": "auto_approve", "sourceOutletIdentifier": "auto" },
+    { "sourceIdentifier": "route", "targetIdentifier": "ask_approver", "fallback": true },
+    { "sourceIdentifier": "ask_approver", "targetIdentifier": "human_approve", "sourceOutletIdentifier": "approve" },
+    { "sourceIdentifier": "ask_approver", "targetIdentifier": "human_reject", "sourceOutletIdentifier": "reject" }
+  ]
+}

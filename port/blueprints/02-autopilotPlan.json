@@ -1,0 +1,116 @@
+{
+  "identifier": "autopilotPlan",
+  "title": "Autopilot Plan",
+  "icon": "LaunchDarkly",
+  "description": "A LaunchDarkly Release Autopilot proposal on a pull request",
+  "schema": {
+    "properties": {
+      "prUrl": {
+        "type": "string",
+        "title": "Pull request",
+        "format": "url"
+      },
+      "prNumber": {
+        "type": "number",
+        "title": "PR number"
+      },
+      "repo": {
+        "type": "string",
+        "title": "Repository"
+      },
+      "status": {
+        "type": "string",
+        "title": "Status",
+        "enum": [
+          "proposed",
+          "no_flag_needed",
+          "applied",
+          "rejected",
+          "question",
+          "failed"
+        ],
+        "enumColors": {
+          "proposed": "yellow",
+          "no_flag_needed": "lightGray",
+          "applied": "green",
+          "rejected": "red",
+          "question": "orange",
+          "failed": "red"
+        }
+      },
+      "flagKey": {
+        "type": "string",
+        "title": "Flag key"
+      },
+      "rationale": {
+        "type": "string",
+        "title": "Rationale",
+        "format": "markdown"
+      },
+      "releasePlan": {
+        "type": "string",
+        "title": "Release plan",
+        "format": "markdown"
+      },
+      "environments": {
+        "type": "array",
+        "title": "Target environments",
+        "items": {
+          "type": "string"
+        }
+      },
+      "reviewUrl": {
+        "type": "string",
+        "title": "LaunchDarkly review",
+        "format": "url"
+      },
+      "rolloutConfigId": {
+        "type": "string",
+        "title": "Rollout config ID"
+      },
+      "headSha": {
+        "type": "string",
+        "title": "Head SHA"
+      },
+      "merged": {
+        "type": "boolean",
+        "title": "Merged",
+        "default": false
+      },
+      "mergeSha": {
+        "type": "string",
+        "title": "Merge SHA"
+      },
+      "checks": {
+        "type": "object",
+        "title": "LaunchDarkly checks"
+      },
+      "lastCommentUrl": {
+        "type": "string",
+        "title": "Last bot comment",
+        "format": "url"
+      },
+      "updatedAt": {
+        "type": "string",
+        "title": "Updated",
+        "format": "date-time"
+      }
+    },
+    "required": []
+  },
+  "mirrorProperties": {
+    "serviceTier": {
+      "title": "Service tier",
+      "path": "service.tier"
+    }
+  },
+  "calculationProperties": {},
+  "relations": {
+    "service": {
+      "title": "Service",
+      "target": "service",
+      "required": false,
+      "many": false
+    }
+  }
+}

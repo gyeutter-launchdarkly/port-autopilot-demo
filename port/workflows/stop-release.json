@@ -1,0 +1,71 @@
+{
+  "identifier": "stop-release",
+  "title": "Stop LaunchDarkly release",
+  "icon": "LaunchDarkly",
+  "description": "Stop a Release Autopilot guarded release and roll it back (or forward) in LaunchDarkly without a redeploy.",
+  "category": "Release Autopilot",
+  "nodes": [
+    {
+      "identifier": "trigger",
+      "title": "Stop release",
+      "config": {
+        "type": "SELF_SERVE_TRIGGER",
+        "actionCardButtonText": "Stop release",
+        "contexts": [ { "on": "ENTITY", "userInput": "release" } ],
+        "userInputs": {
+          "properties": {
+            "release": { "type": "string", "format": "entity", "blueprint": "ldRelease", "title": "Release" },
+            "resolution": {
+              "type": "string",
+              "title": "What to do",
+              "enum": ["roll_back_all_phases_and_remove_pending_phases", "roll_forward_all_phases"],
+              "enumColors": { "roll_back_all_phases_and_remove_pending_phases": "red", "roll_forward_all_phases": "green" },
+              "default": "roll_back_all_phases_and_remove_pending_phases"
+            }
+          },
+          "required": ["release", "resolution"]
+        }
+      }
+    },
+    {
+      "identifier": "get_release",
+      "title": "Look up release",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "https://api.port.io/v1/blueprints/ldRelease/entities/{{ .outputs.trigger.release | if type == \"object\" then .identifier else . end }}",
+        "method": "GET",
+        "synchronized": true
+      }
+    },
+    {
+      "identifier": "stop",
+      "title": "Stop in LaunchDarkly",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "{{ .secrets.BRIDGE_URL }}/actions/stop-release",
+        "method": "POST",
+        "synchronized": true,
+        "headers": { "Content-Type": "application/json", "Authorization": "Bearer {{ .secrets.BRIDGE_TOKEN }}" },
+        "body": {
+          "flagKey": "{{ .outputs.get_release.response.data.entity.properties.flagKey }}",
+          "environment": "{{ .outputs.get_release.response.data.entity.properties.environment }}",
+          "releaseId": "{{ .outputs.get_release.response.data.entity.properties.releaseId }}",
+          "resolution": "{{ .outputs.trigger.resolution }}"
+        }
+      }
+    },
+    {
+      "identifier": "summary",
+      "title": "Summary",
+      "config": {
+        "type": "SUMMARY",
+        "summary": "Stopped release of `{{ .outputs.get_release.response.data.entity.properties.flagKey }}` in **{{ .outputs.get_release.response.data.entity.properties.environment }}** with `{{ .outputs.trigger.resolution }}`."
+      }
+    }
+  ],
+  "connections": [
+    { "sourceIdentifier": "trigger", "targetIdentifier": "get_release" },
+    { "sourceIdentifier": "get_release", "targetIdentifier": "stop" },
+    { "sourceIdentifier": "stop", "targetIdentifier": "summary" }
+  ]
+}

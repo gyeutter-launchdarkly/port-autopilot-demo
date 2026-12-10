@@ -1,0 +1,15 @@
+{
+  "identifier": "releaseSafety",
+  "title": "Release Safety",
+  "properties": {
+    "blueprint": "service",
+    "rules": [
+      { "identifier": "hasTier", "title": "Has a tier", "level": "Bronze",
+        "query": { "combinator": "and", "conditions": [ { "operator": "isNotEmpty", "property": "tier" } ] } },
+      { "identifier": "hasApprover", "title": "Has a release approver", "level": "Silver",
+        "query": { "combinator": "and", "conditions": [ { "operator": "isNotEmpty", "property": "approverEmail" } ] } },
+      { "identifier": "earnedAutonomy", "title": "Releases without approval (no recent rollback)", "level": "Gold",
+        "query": { "combinator": "and", "conditions": [ { "operator": "=", "property": "autonomy", "value": "auto" } ] } }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+# Stand-in deploy. Port's deploy-and-signal workflow dispatches this, then sends
+# Release Autopilot the deploy signal for the merge commit.
+name: deploy
+on:
+  workflow_dispatch:
+    inputs:
+      environment: { description: Target environment, default: production, required: true }
+      sha: { description: Commit to deploy, required: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.sha }}" }
+      - run: echo "Deploying checkout-api ${{ inputs.sha }} to ${{ inputs.environment }}"

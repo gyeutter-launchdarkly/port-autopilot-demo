@@ -1,0 +1,102 @@
+{
+  "identifier": "open-demo-pr",
+  "title": "Open a change PR",
+  "icon": "Github",
+  "description": "Open a prepared code change as a pull request on a service's repo. Release Autopilot reviews it, and Port governs the plan it proposes.",
+  "category": "Release Autopilot",
+  "nodes": [
+    {
+      "identifier": "trigger",
+      "title": "Open change PR",
+      "config": {
+        "type": "SELF_SERVE_TRIGGER",
+        "actionCardButtonText": "Open PR",
+        "contexts": [
+          {
+            "on": "ENTITY",
+            "userInput": "service"
+          }
+        ],
+        "userInputs": {
+          "properties": {
+            "service": {
+              "type": "string",
+              "format": "entity",
+              "blueprint": "service",
+              "title": "Service"
+            },
+            "change": {
+              "type": "string",
+              "title": "Change",
+              "enum": [
+                "dynamic-service-fee",
+                "bulk-discount",
+                "health-version"
+              ],
+              "enumTitles": {
+                "dynamic-service-fee": "Dynamic service fee (checkout pricing)",
+                "bulk-discount": "Bulk discount on carts over $50 (checkout pricing)",
+                "health-version": "Version and uptime on /healthz (ops)"
+              },
+              "default": "dynamic-service-fee"
+            }
+          },
+          "required": [
+            "service",
+            "change"
+          ]
+        }
+      }
+    },
+    {
+      "identifier": "get_service",
+      "title": "Look up service",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "https://api.port.io/v1/blueprints/service/entities/{{ .outputs.trigger.service | if type == \"object\" then .identifier else . end }}",
+        "method": "GET",
+        "synchronized": true
+      }
+    },
+    {
+      "identifier": "open_pr",
+      "title": "Open pull request",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "{{ .secrets.BRIDGE_URL }}/actions/open-pr",
+        "method": "POST",
+        "synchronized": true,
+        "headers": {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer {{ .secrets.BRIDGE_TOKEN }}"
+        },
+        "body": {
+          "repo": "{{ .outputs.get_service.response.data.entity.properties.repo }}",
+          "change": "{{ .outputs.trigger.change }}"
+        }
+      }
+    },
+    {
+      "identifier": "summary",
+      "title": "Summary",
+      "config": {
+        "type": "SUMMARY",
+        "summary": "Opened {{ .outputs.open_pr.response.data.prUrl }}. Release Autopilot will review it and propose a flag."
+      }
+    }
+  ],
+  "connections": [
+    {
+      "sourceIdentifier": "trigger",
+      "targetIdentifier": "get_service"
+    },
+    {
+      "sourceIdentifier": "get_service",
+      "targetIdentifier": "open_pr"
+    },
+    {
+      "sourceIdentifier": "open_pr",
+      "targetIdentifier": "summary"
+    }
+  ]
+}

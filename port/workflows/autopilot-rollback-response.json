@@ -1,0 +1,98 @@
+{
+  "identifier": "autopilot-rollback-response",
+  "title": "Respond to Autopilot rollback",
+  "icon": "Alert",
+  "description": "When Release Autopilot rolls back a guarded release, require approval for the service's next release, write an incident summary, and post it on the pull request.",
+  "category": "Release Autopilot",
+  "nodes": [
+    {
+      "identifier": "trigger",
+      "title": "Release reverted",
+      "config": {
+        "type": "EVENT_TRIGGER",
+        "event": { "type": "ENTITY_UPDATED", "blueprintIdentifier": "ldRelease" },
+        "condition": {
+          "type": "JQ",
+          "expressions": [
+            ".diff.before.properties.status != \"reverted\"",
+            ".diff.after.properties.status == \"reverted\""
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "identifier": "get_plan",
+      "title": "Look up Autopilot plan",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "https://api.port.io/v1/blueprints/autopilotPlan/entities/{{ .outputs.trigger.diff.after.relations.plan }}",
+        "method": "GET",
+        "synchronized": true
+      }
+    },
+    {
+      "identifier": "require_approval",
+      "title": "Require approval next time",
+      "config": {
+        "type": "UPSERT_ENTITY",
+        "blueprintIdentifier": "service",
+        "mapping": {
+          "identifier": "{{ .outputs.trigger.diff.after.relations.service }}",
+          "properties": { "autonomy": "approval" }
+        }
+      }
+    },
+    {
+      "identifier": "analyze",
+      "title": "Write incident summary",
+      "config": {
+        "type": "AI",
+        "systemPrompt": "You are a release engineer writing a short incident note for a pull request. Be factual and brief. Only use the data given to you and the Port catalog. Do not invent metrics.",
+        "userPrompt": "LaunchDarkly Release Autopilot automatically rolled back flag `{{ .outputs.trigger.diff.after.properties.flagKey }}` in environment `{{ .outputs.trigger.diff.after.properties.environment }}`.\nRelease status reason: {{ .outputs.trigger.diff.after.properties.statusReason }}\nGuardrail metric statuses when it reverted: {{ .outputs.trigger.diff.after.properties.guardrails }}\nRegressed metrics: {{ .outputs.trigger.diff.after.properties.regressedMetrics }}\nHow far it had rolled out before reverting: {{ .outputs.trigger.diff.before.properties.rollout // \"unknown\" }}\nLaunchDarkly link: {{ .outputs.trigger.diff.after.properties.ldUrl }}\n\nThe change came from PR {{ .outputs.get_plan.response.data.entity.properties.prUrl }}. Autopilot's rationale for flagging it was:\n{{ .outputs.get_plan.response.data.entity.properties.rationale }}\n\nService: {{ .outputs.trigger.diff.after.relations.service }}. You may look up the service in the catalog for owner details.\n\nReturn a summary of what happened, the likely cause, and 2-4 next steps.",
+        "tools": ["list_entities"],
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "summary": { "type": "string" },
+            "likelyCause": { "type": "string" },
+            "nextSteps": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["summary", "likelyCause", "nextSteps"]
+        }
+      }
+    },
+    {
+      "identifier": "comment",
+      "title": "Post summary on PR",
+      "config": {
+        "type": "WEBHOOK",
+        "url": "{{ .secrets.BRIDGE_URL }}/actions/pr-comment",
+        "method": "POST",
+        "synchronized": true,
+        "onFailure": "continue",
+        "headers": { "Content-Type": "application/json", "Authorization": "Bearer {{ .secrets.BRIDGE_TOKEN }}" },
+        "body": {
+          "repo": "{{ .outputs.get_plan.response.data.entity.properties.repo }}",
+          "prNumber": "{{ .outputs.get_plan.response.data.entity.properties.prNumber }}",
+          "body": "### Release rolled back by LaunchDarkly\n\nFlag `{{ .outputs.trigger.diff.after.properties.flagKey }}` was rolled back in **{{ .outputs.trigger.diff.after.properties.environment }}** ({{ .outputs.trigger.diff.after.properties.statusReason }}) after reaching {{ .outputs.trigger.diff.before.properties.rollout // \"its first step\" }}. Guardrails: {{ .outputs.trigger.diff.after.properties.guardrails }}. No redeploy was needed.\n\n{{ .outputs.analyze.response | fromjson | .summary }}\n\n**Likely cause:** {{ .outputs.analyze.response | fromjson | .likelyCause }}\n\n**Next steps**\n{{ .outputs.analyze.response | fromjson | .nextSteps | map(\"- \" + .) | join(\"\\n\") }}\n\nThe next release of this service now needs owner approval in Port. [View in LaunchDarkly]({{ .outputs.trigger.diff.after.properties.ldUrl }})"
+        }
+      }
+    },
+    {
+      "identifier": "summary",
+      "title": "Summary",
+      "config": {
+        "type": "SUMMARY",
+        "summary": "## Rollback handled\n\n- Flag `{{ .outputs.trigger.diff.after.properties.flagKey }}` reverted in **{{ .outputs.trigger.diff.after.properties.environment }}**\n- Service **{{ .outputs.trigger.diff.after.relations.service }}** now requires approval for releases\n- Summary posted to {{ .outputs.get_plan.response.data.entity.properties.prUrl }}\n\n{{ .outputs.analyze.response | fromjson | .summary }}"
+      }
+    }
+  ],
+  "connections": [
+    { "sourceIdentifier": "trigger", "targetIdentifier": "get_plan" },
+    { "sourceIdentifier": "get_plan", "targetIdentifier": "require_approval" },
+    { "sourceIdentifier": "require_approval", "targetIdentifier": "analyze" },
+    { "sourceIdentifier": "analyze", "targetIdentifier": "comment" },
+    { "sourceIdentifier": "comment", "targetIdentifier": "summary" }
+  ]
+}

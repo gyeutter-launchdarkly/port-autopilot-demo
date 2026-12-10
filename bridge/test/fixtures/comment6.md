@@ -1,0 +1,1 @@
+✏️ **Tell me what to change.** Reply with `@launchdarkly refine <your requested changes>`, and I'll revise the proposal. For example, `@launchdarkly refine use a boolean flag instead of a string flag`.
